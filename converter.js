@@ -14,7 +14,7 @@ function parseMidi(buffer,title=""){
  const header=u32();if(header<6)throw Error("잘못된 MIDI 헤더입니다.");need(header);
  const format=u16(),trackCount=u16(),division=u16();p+=header-6;
  if(format>1||!trackCount||(format===0&&trackCount!==1))throw Error("MIDI 형식 0 및 1만 지원합니다.");
- if(!division||(division&0x8000))throw Error("SMPTE 시간 기반 MIDI는 일반 변환에서 지원하지 않습니다.");
+ if(!division||(division&0x8000))throw Error("SMPTE 시간 기반 MIDI는 지원하지 않습니다.");
  const tempos=[{tick:0,microsecondsPerBeat:500000}],notes=[],tracks=[];let maxTick=0,unclosedNotes=0;
  for(let track=0;track<trackCount;track++){
   limit=a.length;if(str(4)!=="MTrk")throw Error("MIDI 트랙을 찾을 수 없습니다.");
@@ -55,6 +55,48 @@ function parseMidi(buffer,title=""){
  notes.sort((x,y)=>x.startTick-y.startTick||x.track-y.track||x.pitch-y.pitch);
  return {schema:"midi-json-v1",title,format,ticksPerBeat:division,durationSeconds:round(time(maxTick)),tempos:map.map(t=>({...t,timeSeconds:round(t.timeSeconds),bpm:round(60000000/t.microsecondsPerBeat)})),tracks,unclosedNotes,notes:notes.map(n=>({...n,timeSeconds:round(time(n.startTick)),durationSeconds:round(time(n.endTick)-time(n.startTick))}))};
 }
-root.MidiConverter={parseMidi};
-if(typeof module!=="undefined")module.exports={parseMidi};
+// The target format stores a 12-bit mask of note attacks at each time step.
+function toJukebox(midi,options={}){
+ const title=String(options.title ?? midi.title ?? "Untitled");
+ const bpm=options.bpm==null?Math.max(1,Math.min(999,Math.round(midi.tempos[0].bpm))):Number(options.bpm);
+ const steps=Number(options.steps??4),transpose=Number(options.transpose??0);
+ const grouping=options.grouping??"combined";
+ if(!Number.isInteger(bpm)||bpm<1||bpm>999)throw Error("BPM은 1~999 사이의 정수여야 합니다.");
+ if(![1,2,3,4,6,8,12,16].includes(steps))throw Error("지원하지 않는 시간 분할입니다.");
+ if(!Number.isInteger(transpose)||transpose<-48||transpose>48)throw Error("조옮김은 -48~48 사이의 정수여야 합니다.");
+ if(!["combined","channel"].includes(grouping))throw Error("잘못된 채널 설정입니다.");
+ const frameScale=bpm*steps/60;
+ const groups=new Map();let collisions=0,ignored=0,folded=0,sourceNotes=0;
+ let numberOfFrames=Math.max(1,Math.ceil(midi.durationSeconds*frameScale-1e-5));
+ for(const n of midi.notes){
+  if(n.channel===9&&!options.includeDrums){ignored++;continue;}
+  let pitch=n.pitch+transpose-54;
+  if(pitch<0||pitch>24){folded++;while(pitch<0)pitch+=12;while(pitch>24)pitch-=12;}
+  const frame=Math.max(0,Math.round(n.timeSeconds*frameScale));
+  numberOfFrames=Math.max(numberOfFrames,frame+1);
+  const key=grouping==="channel"?n.channel:0;
+  if(!groups.has(key))groups.set(key,new Map());
+  const pitches=groups.get(key);if(!pitches.has(pitch))pitches.set(pitch,new Set());
+  const frames=pitches.get(pitch);
+  if(frames.has(frame))collisions++;
+  frames.add(frame);sourceNotes++;
+ }
+ if(!sourceNotes)throw Error("변환할 음표가 없습니다. 타악기 채널 포함 설정을 확인하세요.");
+ const banks=[];
+ for(const [channel,pitches] of [...groups.entries()].sort((a,b)=>a[0]-b[0])){
+  const keys=[...pitches.keys()].sort((a,b)=>a-b);
+  for(let i=0;i<keys.length;i+=12)banks.push({channel,pitches,keys:keys.slice(i,i+12)});
+ }
+ if(numberOfFrames>1000000||numberOfFrames*banks.length>4000000)throw Error("변환 결과가 너무 큽니다. BPM 또는 시간 분할을 줄이세요.");
+ const files=banks.map((bank,i)=>{
+  const masks=new Uint16Array(numberOfFrames);
+  let noteAttacks=0;
+  bank.keys.forEach((pitch,bit)=>{for(const frame of bank.pitches.get(pitch)){masks[frame]|=1<<bit;noteAttacks++;}});
+  const pitches=[...bank.keys];while(pitches.length<12)pitches.push(0);
+  return {song:{format:"worldedit-jukebox-v1",title:title+" — 채널 "+(i+1),bpm,pitches,events:Array.from(masks)},noteAttacks,midiChannel:grouping==="channel"?bank.channel+1:null};
+ });
+ return {files,sourceNotes,collisions,ignored,folded,frames:numberOfFrames,durationSeconds:numberOfFrames/frameScale,bpm,steps};
+}
+root.MidiConverter={parseMidi,toJukebox};
+if(typeof module!=="undefined")module.exports={parseMidi,toJukebox};
 })(globalThis);

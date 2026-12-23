@@ -6,12 +6,13 @@
 <title>MIDI to Jukebox</title>
 <link rel="stylesheet" href="style.css">
 <script src="converter.js" defer></script>
+<script src="zip.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
 <main>
 <header><div class="brand"><span class="logo">♫</span><span>Jukebox<span class="muted"> / Converter</span></span></div><span class="local"><i></i> 브라우저 변환</span></header>
-<section class="intro"><h1>MIDI to JSON<span>.</span></h1><p>MIDI 파일을 선택하고 JSON 파일로 변환하세요.</p></section>
+<section class="intro"><h1>MIDI to JSON<span>.</span></h1><p>MIDI 파일을 WorldEdit Jukebox 전용 JSON으로 변환하세요.</p></section>
 <div class="layout">
 <form id="form" class="panel">
 <h2>파일 변환</h2>
@@ -20,15 +21,19 @@
 <div class="fields">
 <label>곡 제목<input id="title" placeholder="곡 제목 입력" maxlength="300"></label>
 <label>저장 파일명<input id="filename" placeholder="song.json" maxlength="180"></label>
-<label>변환 방식<select id="mode"><option value="generic">일반 MIDI JSON</option><option value="python">기존 Jukebox Python 스크립트</option></select></label>
+<label>BPM <input id="bpm" type="number" min="1" max="999" step="1" placeholder="자동 · MIDI 원본 BPM"></label>
 </div>
-<div id="genericHint" class="hint">일반 JSON은 음표, 시간, 채널, 템포를 저장합니다. 기존 Jukebox 전용 규격과 일치하는지는 확인되지 않았습니다.</div>
-<div id="pythonOptions" hidden>
-<label>변환 스크립트 (.py)<input type="file" id="script" accept=".py,text/x-python"></label>
-<p class="hint" id="scriptHint">기존 midi_to_jukebox.py를 선택하세요. 저장소에 해당 파일이 있으면 자동으로 사용합니다.</p>
-<label>추가 Python 패키지 (선택)<input id="packages" placeholder="예: mido, pretty_midi" value="mido"></label>
-<p class="hint">신뢰하는 스크립트만 실행하세요. 최초 실행 시 Pyodide와 선택한 패키지를 인터넷에서 불러옵니다.</p>
+<details class="advanced">
+<summary>고급 설정</summary>
+<div class="fields">
+<label>시간 분할<select id="steps"><option value="4" selected>4단계 / 박자 (16분음표)</option><option value="1">1단계 / 박자</option><option value="2">2단계 / 박자</option><option value="3">3단계 / 박자</option><option value="6">6단계 / 박자</option><option value="8">8단계 / 박자</option><option value="12">12단계 / 박자</option><option value="16">16단계 / 박자</option></select></label>
+<label>채널 분리<select id="grouping"><option value="combined">전체 트랙 합치기 · 12음마다 분리</option><option value="channel">MIDI 채널별 분리 · 12음마다 분리</option></select></label>
+<label>조옮김 (반음)<input type="number" id="transpose" min="-48" max="48" step="1" value="0"></label>
+<label class="check"><input type="checkbox" id="drums"> 타악기(MIDI 채널 10) 포함</label>
 </div>
+<p class="hint">기본 시간 분할은 박자당 4단계입니다. 실제 Jukebox가 사용하는 간격에 맞춰 조정하세요. 음역은 노트블록 기준(0~24)으로 옥타브 보정합니다.</p>
+</details>
+<p class="hint">음높이 12개와 비트마스크 이벤트 배열을 사용합니다. 12개를 초과하면 여러 JSON 파일로 나눕니다.</p>
 <button type="submit" id="convert" disabled>JSON으로 변환 <span>→</span></button>
 <p id="status" aria-live="polite" role="status"></p>
 </form>
@@ -36,9 +41,12 @@
 <div class="resultHead"><h2>변환 결과</h2><span id="resultTag" class="tag">대기 중</span></div>
 <div id="empty" class="empty"><div class="fileicon">{ }</div><strong>아직 변환된 파일이 없습니다</strong><p>MIDI 파일을 선택하면 결과를 확인할 수 있습니다.</p></div>
 <div id="output" hidden>
-<div class="stats"><div><small>음표</small><strong id="notes">—</strong></div><div><small>길이</small><strong id="duration">—</strong></div><div><small>JSON 크기</small><strong id="size">—</strong></div></div>
+<div class="stats"><div><small>재생 음표</small><strong id="notes">—</strong></div><div><small>길이</small><strong id="duration">—</strong></div><div><small>채널 파일</small><strong id="size">—</strong></div></div>
+<label id="channelLabel" class="channel-label">미리보기 채널<select id="channel"></select></label>
+<p id="summary" class="hint"></p>
 <pre id="preview" tabindex="0"></pre>
-<button id="download" type="button">JSON 다운로드 <span>↓</span></button>
+<button id="download" type="button">선택 채널 JSON 다운로드 <span>↓</span></button>
+<button id="downloadAll" class="secondary" type="button" hidden>전체 채널 ZIP 다운로드 <span>↓</span></button>
 </div>
 </section>
 </div>

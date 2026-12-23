@@ -1,43 +1,33 @@
-# MIDI to Jukebox
+# MIDI to Jukebox — WorldEdit JSON
 
-Android Chrome, iOS Safari, PC 브라우저에서 실행하는 정적 웹사이트입니다.
+GitHub Pages에 올려 Android/PC/iOS 브라우저에서 사용하는 MIDI 변환 도구입니다. Python, CDN, 별도 서버가 필요하지 않습니다.
 
-## GitHub Pages 배포
-1. GitHub에서 공개(Public) 저장소를 생성합니다. 예: `midi-to-jukebox`.
-2. 압축을 풀고 **index.html이 저장소 최상위에 있도록** 모든 파일을 업로드합니다.
-3. Settings → Pages → Build and deployment → Source: Deploy from a branch → main, / (root) → Save.
-4. 배포 완료 후 `https://YOUR-USERNAME.github.io/midi-to-jukebox/` 주소를 열면 됩니다.
+## 배포
+1. GitHub에 Public 저장소 생성.
+2. ZIP을 풀고 index.html, style.css, converter.js, zip.js, app.js 등 파일을 저장소 최상위에 업로드합니다.
+3. Settings → Pages → Deploy from a branch → main / (root) → Save.
+4. 배포 완료 후 https://YOUR-USERNAME.github.io/REPOSITORY/ 에 접속합니다.
 
-일반 변환은 서버, CDN, API 키, Python 설치가 필요하지 않습니다.
-Python 모드는 Pyodide CDN 및 패키지 다운로드에 인터넷 연결이 필요합니다.
+## 사용
+1. MIDI(.mid/.midi)를 선택하고 제목/파일명을 지정합니다.
+2. BPM은 비우면 첫 원본 템포를 사용합니다(정수 반올림). 고급 설정은 필요한 경우 수정합니다.
+3. 변환을 누르면 선택 채널 JSON 또는 여러 채널을 담은 ZIP을 다운로드할 수 있습니다.
 
-## 기존 Jukebox 규격 그대로 사용하기 (권장)
-원본 `midi_to_jukebox.py`가 제공되지 않았으므로 일반 JSON은 기존 Jukebox 규격과의 호환성을 보장하지 않습니다.
-원본 파일을 사이트와 같은 폴더에 넣고 업로드하면 사이트가 자동 감지하여 Python 변환 모드를 기본 선택합니다.
-또는 사이트의 변환 방식에서 기존 Python 스크립트를 선택한 후 .py 파일을 직접 선택하세요.
-기본 설치 패키지는 mido입니다. 원본 스크립트에 맞게 패키지를 변경하거나 추가하세요.
-실행 인수는 다음과 동일합니다.
-
-```sh
-python3 midi_to_jukebox.py /input.mid --title "곡 제목" --output /output.json
+## 출력 규격
+```json
+{"format":"worldedit-jukebox-v1","title":"Test — 채널 1","bpm":120,"pitches":[8,12,13,0,0,0,0,0,0,0,0,0],"events":[5,0,2,0]}
 ```
+- pitches: 12개 정수, 값은 0~24. 사용하지 않는 칸은 0.
+- events: 0~4095의 12비트 정수. 각 비트는 해당 pitches 인덱스의 음표 시작을 나타냅니다. 0은 무음, 5는 인덱스 0과 2를 동시에 연주합니다.
+- 12개 이상의 서로 다른 음높이가 필요한 경우 12개 단위로 분리합니다. 모든 채널은 동일한 시간축을 사용합니다. 각 채널 파일은 별도 JSON입니다.
+- 기본적으로 모든 MIDI 트랙/채널을 합치며, 선택하면 MIDI 채널별로 분리합니다.
+- MIDI 기준 F#3(54)을 노트블록 pitch 0으로 가정합니다. 0~24를 벗어나면 옥타브 보정합니다. 타악기 채널은 기본 제외합니다.
+- 기본 1박당 4 스텝(16분음표, 120 BPM이면 125ms)을 가정합니다. 실제 소비자 구현이 다른 시간 간격을 사용한다면 고급 옵션을 맞춰야 합니다. JSON에는 스텝 분할을 추가로 저장하지 않습니다.
+- MIDI 템포 변화는 절대 시간으로 계산한 후 단일 출력 BPM 격자로 반올림합니다.
+- 음표 시작만 저장하고 길이/velocity/악기/컨트롤 이벤트는 저장하지 않습니다. 같은 스텝과 음높이에 겹친 음은 하나의 비트로 합쳐집니다.
+- SMF 0, 1 및 PPQ만 지원합니다. 최대 입력 20MB, 결과 합계 400만 스텝입니다.
 
-브라우저의 Python은 일반 OS의 Python과 다릅니다. OS 전용 라이브러리, subprocess, 외부 실행 파일, Pyodide 미지원 네이티브 패키지는 동작하지 않을 수 있습니다.
-신뢰할 수 있는 코드만 실행하세요. 원본 Python을 공개 저장소에 넣으면 누구나 볼 수 있습니다.
+제공된 예제에서 확인 가능한 필드와 배열 규격은 반영했지만 원본 Python 및 WorldEdit 재생 코드를 받지 못했으므로 타이밍, 음역 매핑, 다중 파일 재생 호환성은 실제 클라이언트에서 확인해야 합니다.
 
-## 일반 JSON 규격
-- SMF 형식 0, 1 및 PPQ 시간 기반.
-- 다중 트랙, 템포 변화, running status, Note On/Off 및 채널별 프로그램 번호.
-- 음표 시작 시간, 지속 시간, MIDI 음높이, velocity 및 틱 단위 기록.
-- 포맷 2, SMPTE, 서스테인 페달에 따른 실제 음향 지속, 피치 벤드/기타 컨트롤 이벤트의 표현은 지원하지 않습니다.
-- 끝나지 않은 음표는 트랙 끝으로 종료하고 unclosedNotes 카운트에 포함합니다.
-- 파일이 서버로 전송되지 않습니다. 단, 사용자 선택 Python 코드 자체가 네트워크를 사용할 수 있습니다.
-
-## 로컬 테스트
-일반 변환은 index.html을 브라우저로 열어 사용할 수 있습니다.
-Python 모드 및 번들 스크립트 자동 감지는 HTTP 환경에서 사용하세요.
-```sh
-python3 -m http.server 8000
-```
-http://localhost:8000
-파서 자동 테스트: `node --test tests.cjs`
+## 테스트
+`node --test tests.cjs`
