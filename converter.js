@@ -57,12 +57,13 @@ function parseMidi(buffer,title=""){
 }
 // The target format stores a 12-bit mask of note attacks at each time step.
 function toJukebox(midi,options={}){
- const title=String(options.title ?? midi.title ?? "Untitled");
- const bpm=options.bpm==null?Math.max(1,Math.min(999,Math.round(midi.tempos[0].bpm))):Number(options.bpm);
+ const title=String(options.title ?? midi.title ?? "Untitled").trim();
+ if(!title||/[\x00-\x1f\x7f-\x9f]/.test(title))throw Error("곡 제목에 제어 문자를 사용할 수 없습니다.");
+ const bpm=options.bpm==null?Math.round(midi.tempos[0].bpm):Number(options.bpm);
  const steps=Number(options.steps??4),transpose=Number(options.transpose??0);
  const grouping=options.grouping??"combined";
- if(!Number.isInteger(bpm)||bpm<1||bpm>999)throw Error("BPM은 1~999 사이의 정수여야 합니다.");
- if(![1,2,3,4,6,8,12,16].includes(steps))throw Error("지원하지 않는 시간 분할입니다.");
+ if(!Number.isInteger(bpm)||bpm<60||bpm>160)throw Error("앱 호환 BPM은 60~160 사이의 정수여야 합니다.");
+ if(steps!==4)throw Error("주크박스 앱은 박자당 4스텝만 지원합니다.");
  if(!Number.isInteger(transpose)||transpose<-48||transpose>48)throw Error("조옮김은 -48~48 사이의 정수여야 합니다.");
  if(!["combined","channel"].includes(grouping))throw Error("잘못된 채널 설정입니다.");
  const frameScale=bpm*steps/60;
@@ -87,13 +88,13 @@ function toJukebox(midi,options={}){
   const keys=[...pitches.keys()].sort((a,b)=>a-b);
   for(let i=0;i<keys.length;i+=12)banks.push({channel,pitches,keys:keys.slice(i,i+12)});
  }
- if(numberOfFrames>1000000||numberOfFrames*banks.length>4000000)throw Error("변환 결과가 너무 큽니다. BPM 또는 시간 분할을 줄이세요.");
+ if(numberOfFrames>8192||numberOfFrames*banks.length>4000000)throw Error("앱은 파일당 최대 8192스텝을 지원합니다. 음원을 짧게 나누세요.");
  const files=banks.map((bank,i)=>{
   const masks=new Uint16Array(numberOfFrames);
   let noteAttacks=0;
   bank.keys.forEach((pitch,bit)=>{for(const frame of bank.pitches.get(pitch)){masks[frame]|=1<<bit;noteAttacks++;}});
   const pitches=[...bank.keys];while(pitches.length<12)pitches.push(0);
-  return {song:{format:"worldedit-jukebox-v1",title:title+" — 채널 "+(i+1),bpm,pitches,events:Array.from(masks)},noteAttacks,midiChannel:grouping==="channel"?bank.channel+1:null};
+  return {song:{format:"worldedit-jukebox-v1",title:title.slice(0,60)+" — 채널 "+(i+1),bpm,pitches,events:Array.from(masks)},noteAttacks,midiChannel:grouping==="channel"?bank.channel+1:null};
  });
  return {files,sourceNotes,collisions,ignored,folded,frames:numberOfFrames,durationSeconds:numberOfFrames/frameScale,bpm,steps};
 }

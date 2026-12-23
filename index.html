@@ -7,34 +7,37 @@
 <link rel="stylesheet" href="style.css">
 <script src="converter.js" defer></script>
 <script src="zip.js" defer></script>
+<script src="audio.js" defer></script>
 <script src="app.js" defer></script>
 </head>
 <body>
 <main>
 <header><div class="brand"><span class="logo">♫</span><span>Jukebox<span class="muted"> / Converter</span></span></div><span class="local"><i></i> 브라우저 변환</span></header>
-<section class="intro"><h1>MIDI to JSON<span>.</span></h1><p>MIDI 파일을 WorldEdit Jukebox 전용 JSON으로 변환하세요.</p></section>
+<section class="intro"><h1>MIDI / MP3 to JSON<span>.</span></h1><p>MIDI 또는 MP3 파일을 WorldEdit Jukebox 전용 JSON으로 변환하세요.</p></section>
 <div class="layout">
 <form id="form" class="panel">
 <h2>파일 변환</h2>
-<label id="drop" class="drop" for="midi"><span class="upload">↑</span><strong id="fileLabel">MIDI 파일 선택</strong><small id="fileDetail">파일을 끌어놓거나 눌러서 선택 · .mid, .midi</small></label>
-<input id="midi" type="file" accept=".mid,.midi,audio/midi,audio/x-midi" class="hidden-input">
+<label id="drop" class="drop" for="midi"><span class="upload">↑</span><strong id="fileLabel">MIDI / MP3 파일 선택</strong><small id="fileDetail">파일을 끌어놓거나 눌러서 선택 · .mid, .midi, .mp3</small></label>
+<input id="midi" type="file" accept=".mid,.midi,.mp3,audio/midi,audio/x-midi,audio/mpeg" class="hidden-input">
 <div class="fields">
-<label>곡 제목<input id="title" placeholder="곡 제목 입력" maxlength="300"></label>
+<label>곡 제목<input id="title" placeholder="곡 제목 입력" maxlength="60"></label>
 <label>저장 파일명<input id="filename" placeholder="song.json" maxlength="180"></label>
-<label>BPM <input id="bpm" type="number" min="1" max="999" step="1" placeholder="자동 · MIDI 원본 BPM"></label>
+<label>BPM <input id="bpm" type="number" min="60" max="160" step="1" placeholder="MIDI: 원본 / MP3: 120"></label>
 </div>
 <details class="advanced">
 <summary>고급 설정</summary>
 <div class="fields">
-<label>시간 분할<select id="steps"><option value="4" selected>4단계 / 박자 (16분음표)</option><option value="1">1단계 / 박자</option><option value="2">2단계 / 박자</option><option value="3">3단계 / 박자</option><option value="6">6단계 / 박자</option><option value="8">8단계 / 박자</option><option value="12">12단계 / 박자</option><option value="16">16단계 / 박자</option></select></label>
+<label>시간 분할<select id="steps"><option value="4">4단계 / 박자 (앱 호환)</option></select></label>
 <label>채널 분리<select id="grouping"><option value="combined">전체 트랙 합치기 · 12음마다 분리</option><option value="channel">MIDI 채널별 분리 · 12음마다 분리</option></select></label>
 <label>조옮김 (반음)<input type="number" id="transpose" min="-48" max="48" step="1" value="0"></label>
 <label class="check"><input type="checkbox" id="drums"> 타악기(MIDI 채널 10) 포함</label>
 </div>
-<p class="hint">기본 시간 분할은 박자당 4단계입니다. 실제 Jukebox가 사용하는 간격에 맞춰 조정하세요. 음역은 노트블록 기준(0~24)으로 옥타브 보정합니다.</p>
+<p class="hint">앱 호환: 60~160 BPM, 박자당 4단계, 파일당 최대 8192스텝. 음역은 노트블록 기준(0~24)으로 옥타브 보정합니다.</p>
 </details>
-<p class="hint">음높이 12개와 비트마스크 이벤트 배열을 사용합니다. 12개를 초과하면 여러 JSON 파일로 나눕니다.</p>
+<p class="hint">MP3: 최대 20MB·5분, 주선율 추정입니다. 반주가 섞인 곡의 정확한 채보·동시음 복원은 지원하지 않습니다. BPM은 직접 지정하세요(기본 120). 단독 악기 음원에서 더 잘 작동합니다.</p>
+<p class="hint">음높이 12개와 비트마스크 이벤트 배열을 사용합니다. 12개를 초과하면 여러 JSON 파일로 나눕니다. 앱은 한 번에 한 파일만 연주하며 ZIP 전체를 합쳐 연주하지 않습니다. 11~12번 음은 에메랄드 음색으로 재생됩니다.</p>
 <button type="submit" id="convert" disabled>JSON으로 변환 <span>→</span></button>
+<button id="cancel" type="button" class="secondary" hidden>오디오 변환 취소</button>
 <p id="status" aria-live="polite" role="status"></p>
 </form>
 <section class="panel result">

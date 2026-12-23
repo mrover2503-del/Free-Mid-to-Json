@@ -53,3 +53,28 @@ test("MIDI channel grouping",()=>{
  const r=toJukebox(m,{grouping:"channel"});assert.equal(r.files.length,2);assert.equal(r.files[1].midiChannel,3);
 });
 test("ZIP crc32 known reference",()=>{assert.equal(require("./zip.js").crc32(new TextEncoder().encode("123456789")),0xcbf43926);});
+const {detect,transcribe}=require('./audio-pitch.js');
+function tone(pitch,seconds=0.4){const n=Math.round(seconds*16000),a=new Float32Array(n),hz=440*2**((pitch-69)/12);for(let i=0;i<n;i++)a[i]=0.3*Math.sin(2*Math.PI*hz*i/16000);return a;}
+test('audio pitch detection across note range',()=>{for(const pitch of [48,54,60,69,78,84])assert.equal(detect(tone(pitch),0,16000).pitch,pitch);});
+test('audio notes preserve pitch changes and silence',()=>{
+ const pcm=new Float32Array(16000*2);pcm.set(tone(60),0);pcm.set(tone(64),8000);pcm.set(tone(67),16000);
+ const midi=transcribe(pcm,16000,120);assert.deepEqual(midi.notes.map(n=>n.pitch),[60,64,67]);
+ const songs=toJukebox(midi).files;assert.ok(songs.every(f=>f.song.events.length<=8192));
+ assert.equal(songs.reduce((n,s)=>n+s.noteAttacks,0),3);
+});
+test('silent audio and incorrect sample rate rejected',()=>{assert.throws(()=>transcribe(new Float32Array(32000),16000));assert.throws(()=>transcribe(tone(60),44100));});
+test('app contract rejects unsupported timing and length',()=>{
+ for(const bpm of [59,161,999])assert.throws(()=>toJukebox(fixture([60]),{bpm}));
+ assert.throws(()=>toJukebox(fixture([60]),{steps:8}));
+ const m=fixture([60]);m.durationSeconds=2000;assert.throws(()=>toJukebox(m));
+ const r=toJukebox(fixture([60]),{title:'x'.repeat(300)});assert.ok(r.files[0].song.title.length<=80);
+});
+test('audio browser adapter forwards decoded PCM and terminates worker',async()=>{
+ const vm=require('node:vm'),fs=require('node:fs');let terminated=0,posts=0;
+ class Offline {async decodeAudioData(){return {duration:1,numberOfChannels:1,getChannelData:()=>tone(60,1)};}}
+ class Worker {postMessage(data){posts++;assert.equal(data.rate,16000);assert.ok(data.samples instanceof ArrayBuffer);queueMicrotask(()=>this.onmessage({data:{result:{notes:[{pitch:60}],tempos:[{bpm:data.bpm}]}}}));}terminate(){terminated++;}}
+ const context={window:{OfflineAudioContext:Offline,Worker},Worker,Float32Array,ArrayBuffer,Error,Promise};
+ vm.runInNewContext(fs.readFileSync('audio.js','utf8'),context);
+ const result=await context.window.AudioConverter.parse({arrayBuffer:async()=>new ArrayBuffer(2)},120,()=>{},new AbortController().signal);
+ assert.equal(result.notes[0].pitch,60);assert.equal(posts,1);assert.equal(terminated,1);
+});
